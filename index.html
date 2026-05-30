@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dual Power Resource Network</title>
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; line-height: 1.6; background: #f4f4f4; }
+        .container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        h1 { color: #333; }
+        .input-group { margin-bottom: 20px; display: flex; gap: 10px; }
+        input { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
+        button { padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #218838; }
+        .resource-list { list-style: none; padding: 0; }
+        .resource-item { background: #fff; padding: 15px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+        .resource-item:last-child { border-bottom: none; }
+        .resource-info { display: flex; flex-direction: column; }
+        .resource-name { font-weight: bold; }
+        .resource-meta { font-size: 0.8em; color: #666; }
+        .delete-btn { background: #dc3545; font-size: 0.8em; }
+        .delete-btn:hover { background: #c82333; }
+        .status { font-size: 0.9em; margin-top: 10px; color: #666; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Dual Power Resources</h1>
+        <p>Local-First P2P Sharing Network</p>
+        
+        <div class="input-group">
+            <input type="text" id="resourceName" placeholder="Enter resource (e.g., Power Drill)">
+            <button onclick="addResource()">Add Resource</button>
+        </div>
+
+        <ul id="resourceList" class="resource-list"></ul>
+        
+        <div class="status" id="status">Status: Initializing...</div>
+    </div>
+
+    <script type="module">
+        import * as Y from 'https://esm.sh/yjs@13.6.1';
+        import { IndexeddbPersistence } from 'https://esm.sh/y-indexeddb@9.0.12';
+        import { WebrtcProvider } from 'https://esm.sh/y-webrtc@10.3.0';
+
+        // 1. Initialize Yjs Document
+        const ydoc = new Y.Doc();
+
+        // 2. Persistence (IndexedDB)
+        const indexeddbProvider = new IndexeddbPersistence('dual-power-resources', ydoc);
+
+        // 3. P2P Networking (WebRTC)
+        // In a real app, the room name would be shared between neighbors
+        const roomName = 'dual-power-local-mesh-v1';
+        const webrtcProvider = new WebrtcProvider(roomName, ydoc);
+
+        // 4. Shared Data Structure (Map of resources)
+        const resources = ydoc.getMap('resources');
+
+        // UI Logic
+        const resourceList = document.getElementById('resourceList');
+        const status = document.getElementById('status');
+
+        function render() {
+            resourceList.innerHTML = '';
+            resources.forEach((val, key) => {
+                const li = document.createElement('li');
+                li.className = 'resource-item';
+                li.innerHTML = `
+                    <div class="resource-info">
+                        <span class="resource-name">${val.name}</span>
+                        <span class="resource-meta">Owner: ${val.owner} | Added: ${new Date(val.timestamp).toLocaleDateString()}</span>
+                    </div>
+                    <button class="delete-btn" onclick="removeResource('${key}')">Remove</button>
+                `;
+                resourceList.appendChild(li);
+            });
+            status.innerText = `Status: Connected to ${webrtcProvider.roomName} | ${resources.size} items`;
+        }
+
+        // Add resource
+        window.addResource = () => {
+            const input = document.getElementById('resourceName');
+            const name = input.value.trim();
+            if (name) {
+                const id = crypto.randomUUID();
+                resources.set(id, {
+                    name,
+                    owner: 'Local Peer', // In Phase 2/3 we'll add user identities
+                    timestamp: Date.now()
+                });
+                input.value = '';
+            }
+        };
+
+        // Remove resource
+        window.removeResource = (key) => {
+            resources.delete(key);
+        };
+
+        // Observe changes
+        resources.observe(() => {
+            render();
+        });
+
+        indexeddbProvider.on('synced', () => {
+            console.log('Local data loaded from IndexedDB');
+            render();
+        });
+
+        webrtcProvider.on('status', event => {
+            console.log('WebRTC Status:', event.connected ? 'Connected' : 'Disconnected');
+        });
+
+    </script>
+</body>
+</html>
