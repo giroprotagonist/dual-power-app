@@ -74,7 +74,17 @@ app.post('/inbox', (req, res) => {
 
 // Bridge Endpoint: Trigger a broadcast from the local P2P network
 app.post('/bridge/publish', (req, res) => {
-    const { resourceName, owner } = req.body;
+    const { type, payload } = req.body;
+    let content = "";
+
+    if (type === 'listing') {
+        content = `CSN Listing: ${payload.name} (${payload.itemType === 'solidarity' ? 'SOLIDARITY' : 'FREE'})`;
+        if (payload.itemType === 'solidarity') {
+            content += `\nDirect aid to: ${payload.gazaName} (${payload.gazaWallet})`;
+        }
+    } else if (type === 'mission') {
+        content = `CSN MISSION: ${payload.description}\nStatus: ${payload.status.toUpperCase()}`;
+    }
     
     // Create an ActivityPub Object
     const activity = {
@@ -86,12 +96,12 @@ app.post('/bridge/publish', (req, res) => {
             "type": "Note",
             "id": `https://${domain}/objects/${crypto.randomUUID()}`,
             "attributedTo": `https://${domain}/actor`,
-            "content": `New Resource Shared: ${resourceName} by ${owner}`,
+            "content": content,
             "to": ["https://www.w3.org/ns/activitystreams#Public"]
         }
     };
 
-    console.log('Broadcasting to Fediverse:', activity.content);
+    console.log('Broadcasting to Fediverse:', activity.object.content);
     // In a real implementation, we would sign this and POST to followers' inboxes
     res.json({ status: 'Broadcast queued (Simulated)', activity });
 });

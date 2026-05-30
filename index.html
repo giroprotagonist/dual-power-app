@@ -12,28 +12,73 @@
         input { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
         button { padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer; }
         button:hover { background: #218838; }
+        .hidden { display: none; }
+        .solidarity-fields { background: #fff3cd; padding: 10px; border-radius: 4px; border: 1px solid #ffeeba; margin-top: 10px; }
         .resource-list { list-style: none; padding: 0; }
         .resource-item { background: #fff; padding: 15px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+        .resource-item.solidarity { border-left: 5px solid #ffc107; }
         .resource-item:last-child { border-bottom: none; }
-        .resource-info { display: flex; flex-direction: column; }
+        .resource-info { display: flex; flex-direction: column; flex: 1; }
         .resource-name { font-weight: bold; }
         .resource-meta { font-size: 0.8em; color: #666; }
+        .solidarity-notice { font-size: 0.8em; color: #856404; background: #fff3cd; padding: 5px; margin-top: 5px; border-radius: 4px; }
+        .mtcn-status { font-weight: bold; }
+        .action-group { display: flex; gap: 5px; }
+        .verify-btn { background: #007bff; font-size: 0.8em; }
+        .verify-btn:hover { background: #0069d9; }
         .delete-btn { background: #dc3545; font-size: 0.8em; }
         .delete-btn:hover { background: #c82333; }
         .status { font-size: 0.9em; margin-top: 10px; color: #666; }
+        .form-section { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 2px solid #ddd; }
+        .tab { padding: 10px 20px; cursor: pointer; border-bottom: 2px solid transparent; }
+        .tab.active { border-bottom: 2px solid #28a745; font-weight: bold; }
+        .mission-item { background: #e9ecef; border-left: 5px solid #17a2b8; }
+        .mission-claimed { border-left-color: #ffc107; background: #fff3cd; }
+        .mission-completed { border-left-color: #28a745; background: #d4edda; }
+        .timer { font-family: monospace; color: #dc3545; font-weight: bold; }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>Dual Power Resources</h1>
-        <p>Local-First P2P Sharing Network</p>
+        <h1>Centennial Solidarity Network</h1>
+        <p>Local-First P2P Sharing | Global Solidarity Pipeline</p>
         
-        <div class="input-group">
-            <input type="text" id="resourceName" placeholder="Enter resource (e.g., Power Drill)">
-            <button onclick="addResource()">Add Resource</button>
+        <div class="tabs">
+            <div id="tabSwap" class="tab active" onclick="switchTab('swap')">Swap Meet</div>
+            <div id="tabLogistics" class="tab" onclick="switchTab('logistics')">Logistics (Missions)</div>
         </div>
 
-        <ul id="resourceList" class="resource-list"></ul>
+        <div id="swapView">
+            <div class="form-section">
+                <div class="input-group">
+                    <input type="text" id="resourceName" placeholder="Enter resource (e.g., Power Drill)">
+                    <select id="resourceType" onchange="toggleSolidarityFields()">
+                        <option value="mutual-aid">Mutual Aid (Free/Trade)</option>
+                        <option value="solidarity">Solidarity (Gaza Pipeline)</option>
+                    </select>
+                    <button onclick="addResource()">Post Listing</button>
+                </div>
+
+                <div id="solidarityInputs" class="solidarity-fields hidden">
+                    <strong>Solidarity Recipient (Gaza):</strong>
+                    <input type="text" id="gazaName" placeholder="Recipient Legal Name">
+                    <input type="text" id="gazaWallet" placeholder="Jawwal/PalPay Number">
+                    <p style="font-size: 0.8em; margin: 5px 0 0 0;">Buyer must pay this recipient via Western Union to unlock the item.</p>
+                </div>
+            </div>
+            <ul id="resourceList" class="resource-list"></ul>
+        </div>
+
+        <div id="logisticsView" class="hidden">
+            <div class="form-section">
+                <div class="input-group">
+                    <input type="text" id="missionDesc" placeholder="Mission (e.g., Transport 50kg rice to Pod B)">
+                    <button onclick="addMission()" style="background: #17a2b8;">Post Mission</button>
+                </div>
+            </div>
+            <ul id="missionList" class="resource-list"></ul>
+        </div>
         
         <div class="status" id="status">Status: Initializing...</div>
     </div>
@@ -56,42 +101,215 @@
 
         // 4. Shared Data Structure (Map of resources)
         const resources = ydoc.getMap('resources');
+        const missions = ydoc.getMap('missions');
 
         // UI Logic
         const resourceList = document.getElementById('resourceList');
+        const missionList = document.getElementById('missionList');
         const status = document.getElementById('status');
 
+        window.switchTab = (view) => {
+            document.getElementById('swapView').classList.toggle('hidden', view !== 'swap');
+            document.getElementById('logisticsView').classList.toggle('hidden', view !== 'logistics');
+            document.getElementById('tabSwap').classList.toggle('active', view === 'swap');
+            document.getElementById('tabLogistics').classList.toggle('active', view === 'logistics');
+        };
+
+        window.toggleSolidarityFields = () => {
+            const type = document.getElementById('resourceType').value;
+            const fields = document.getElementById('solidarityInputs');
+            fields.classList.toggle('hidden', type !== 'solidarity');
+        };
+
         function render() {
+            // Render Swap Meet
             resourceList.innerHTML = '';
             resources.forEach((val, key) => {
                 const li = document.createElement('li');
-                li.className = 'resource-item';
+                li.className = `resource-item ${val.type === 'solidarity' ? 'solidarity' : ''}`;
+                
+                let solidarityHTML = '';
+                if (val.type === 'solidarity') {
+                    solidarityHTML = `
+                        <div class="solidarity-notice">
+                            <strong>Gaza Pipeline:</strong> Direct aid to <u>${val.gazaName}</u> (${val.gazaWallet})<br>
+                            Status: <span class="mtcn-status">${val.verified ? '✅ VERIFIED' : (val.mtcn ? '⏳ PENDING VERIFICATION' : '❌ PAYMENT REQUIRED')}</span>
+                            ${val.mtcn && !val.verified ? `<br>MTCN: <code>${val.mtcn}</code>` : ''}
+                        </div>
+                    `;
+                }
+
                 li.innerHTML = `
                     <div class="resource-info">
                         <span class="resource-name">${val.name}</span>
-                        <span class="resource-meta">Owner: ${val.owner} | Added: ${new Date(val.timestamp).toLocaleDateString()}</span>
+                        <span class="resource-meta">Type: ${val.type === 'solidarity' ? 'Solidarity' : 'Mutual Aid'} | Added: ${new Date(val.timestamp).toLocaleDateString()}</span>
+                        ${solidarityHTML}
                     </div>
-                    <button class="delete-btn" onclick="removeResource('${key}')">Remove</button>
+                    <div class="action-group">
+                        ${val.type === 'solidarity' && !val.mtcn ? `<button class="verify-btn" onclick="promptMTCN('${key}')">Submit MTCN</button>` : ''}
+                        ${val.type === 'solidarity' && val.mtcn && !val.verified ? `<button class="verify-btn" onclick="verifyMTCN('${key}')">Verify MTCN</button>` : ''}
+                        <button class="delete-btn" onclick="removeResource('${key}')">Remove</button>
+                    </div>
                 `;
                 resourceList.appendChild(li);
             });
-            status.innerText = `Status: Connected to ${webrtcProvider.roomName} | ${resources.size} items`;
+
+            // Render Logistics
+            missionList.innerHTML = '';
+            missions.forEach((val, key) => {
+                const li = document.createElement('li');
+                const isExpired = val.status === 'claimed' && Date.now() > val.expiresAt;
+                const displayStatus = isExpired ? 'open' : val.status;
+                
+                li.className = `resource-item mission-item ${displayStatus === 'claimed' ? 'mission-claimed' : (displayStatus === 'completed' ? 'mission-completed' : '')}`;
+                
+                let actionHTML = '';
+                if (displayStatus === 'open') {
+                    actionHTML = `<button class="verify-btn" onclick="claimMission('${key}')">Claim Mission</button>`;
+                } else if (displayStatus === 'claimed') {
+                    const remaining = Math.max(0, Math.round((val.expiresAt - Date.now()) / 1000 / 60));
+                    actionHTML = `
+                        <div style="text-align: right;">
+                            <span class="timer">${remaining}m left</span><br>
+                            <button class="verify-btn" onclick="completeMission('${key}')">GPS Check-in</button>
+                        </div>
+                    `;
+                }
+
+                li.innerHTML = `
+                    <div class="resource-info">
+                        <span class="resource-name">${val.description}</span>
+                        <span class="resource-meta">Status: ${displayStatus.toUpperCase()} ${val.completedAt ? `| Done: ${new Date(val.completedAt).toLocaleTimeString()}` : ''}</span>
+                        ${val.coords ? `<div class="resource-meta">Forensic Check-in: ${val.coords}</div>` : ''}
+                    </div>
+                    <div class="action-group">
+                        ${actionHTML}
+                        <button class="delete-btn" onclick="removeMission('${key}')">Remove</button>
+                    </div>
+                `;
+                missionList.appendChild(li);
+            });
+
+            status.innerText = `Status: Mesh Connected | ${resources.size} Items | ${missions.size} Missions`;
         }
 
         // Add resource
         window.addResource = () => {
-            const input = document.getElementById('resourceName');
-            const name = input.value.trim();
+            const nameInput = document.getElementById('resourceName');
+            const typeInput = document.getElementById('resourceType');
+            const gazaNameInput = document.getElementById('gazaName');
+            const gazaWalletInput = document.getElementById('gazaWallet');
+
+            const name = nameInput.value.trim();
+            const type = typeInput.value;
+            
             if (name) {
                 const id = crypto.randomUUID();
-                resources.set(id, {
+                const data = {
                     name,
-                    owner: 'Local Peer', // In Phase 2/3 we'll add user identities
+                    type,
+                    owner: 'Local Peer',
+                    timestamp: Date.now()
+                };
+
+                if (type === 'solidarity') {
+                    data.gazaName = gazaNameInput.value.trim();
+                    data.gazaWallet = gazaWalletInput.value.trim();
+                    data.mtcn = null;
+                    data.verified = false;
+                }
+
+                resources.set(id, data);
+                nameInput.value = '';
+                gazaNameInput.value = '';
+                gazaWalletInput.value = '';
+            }
+        };
+
+        window.addMission = () => {
+            const input = document.getElementById('missionDesc');
+            const desc = input.value.trim();
+            if (desc) {
+                const id = crypto.randomUUID();
+                missions.set(id, {
+                    description: desc,
+                    status: 'open',
                     timestamp: Date.now()
                 });
                 input.value = '';
             }
         };
+
+        window.claimMission = (key) => {
+            const mission = missions.get(key);
+            mission.status = 'claimed';
+            mission.claimedAt = Date.now();
+            mission.expiresAt = Date.now() + (30 * 60 * 1000); // 30 min window
+            missions.set(key, mission);
+        };
+
+        window.completeMission = (key) => {
+            status.innerText = "Status: Capturing GPS...";
+            navigator.geolocation.getCurrentPosition((pos) => {
+                const mission = missions.get(key);
+                mission.status = 'completed';
+                mission.completedAt = Date.now();
+                mission.coords = `${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`;
+                missions.set(key, mission);
+            }, (err) => {
+                alert("GPS Error: Check-in failed. Please enable location permissions.");
+                status.innerText = "Status: GPS Failed";
+            });
+        };
+
+        window.removeMission = (key) => missions.delete(key);
+
+        window.promptMTCN = (key) => {
+            const mtcn = prompt("Please enter the Western Union MTCN (Tracking Number) from your receipt:");
+            if (mtcn) {
+                const item = resources.get(key);
+                item.mtcn = mtcn;
+                resources.set(key, item);
+            }
+        };
+
+        window.verifyMTCN = (key) => {
+            if (confirm("Confirm: You have checked Western Union and verified the funds have landed in Gaza?")) {
+                const item = resources.get(key);
+                item.verified = true;
+                resources.set(key, item);
+            }
+        };
+
+        // Headless self-correction loop
+        setInterval(() => {
+            let changed = false;
+            missions.forEach((val, key) => {
+                if (val.status === 'claimed' && Date.now() > val.expiresAt) {
+                    const mission = missions.get(key);
+                    mission.status = 'open';
+                    mission.claimedAt = null;
+                    mission.expiresAt = null;
+                    missions.set(key, mission);
+                    changed = true;
+                    console.log(`Headless: Resetting expired mission ${key}`);
+                }
+            });
+            if (changed) render();
+        }, 10000); // Check every 10 seconds
+
+        // Observe changes
+        resources.observe(() => render());
+        missions.observe(() => render());
+
+        indexeddbProvider.on('synced', () => {
+            console.log('Local data loaded from IndexedDB');
+            render();
+        });
+
+        webrtcProvider.on('status', event => {
+            console.log('WebRTC Status:', event.connected ? 'Connected' : 'Disconnected');
+        });
 
         // Remove resource
         window.removeResource = (key) => {
